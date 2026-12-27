@@ -62,10 +62,10 @@ let parsed = initialParse.parsed;
 let lastValid = initialParse.lastValid;
 let lastValidSource = initialParse.lastValidSource;
 let debounce: number | undefined;
-const defaultFeedback = "In progress. Make one structural change.";
-let feedback = currentState?.feedback ?? defaultFeedback;
-let feedbackKind: "neutral" | "success" | "error" =
-  currentState?.feedbackKind ?? "neutral";
+const defaultFeedback = "Follow the task, then check your work.";
+let feedback = defaultFeedback;
+let feedbackKind: "neutral" | "success" | "error" = "neutral";
+let checkedSnapshot: string | undefined;
 let hintLevel = currentState?.hintLevel ?? 0;
 let interacted = currentState?.interacted ?? false;
 let undoStack: string[] = [];
@@ -110,6 +110,31 @@ let capstoneResults = runCapstoneTests(source, capstoneGoal);
 let manipulation: ManipulationProgress = currentState?.manipulation
   ? structuredClone(currentState.manipulation)
   : createDefaultManipulation();
+
+// Persist the exact check inputs, not just the latest draft. Old records have
+// no binding and must be checked again without losing earned milestones.
+function checkSnapshot(): string {
+  return JSON.stringify({
+    contract: 1,
+    lesson: current,
+    source,
+    terminal: lessons[current - 1]!.kind === "terminal" ? terminal : undefined,
+    goal: current === 11 ? capstoneGoal : undefined,
+  });
+}
+
+function restoreFeedback(
+  state:
+    | (ProgressState["lessons"][string] & { checkedSnapshot?: string })
+    | undefined,
+): void {
+  const bound = state?.checked && state.checkedSnapshot === checkSnapshot();
+  feedback = bound ? (state.feedback ?? defaultFeedback) : defaultFeedback;
+  feedbackKind = bound ? (state.feedbackKind ?? "neutral") : "neutral";
+  checkedSnapshot = bound ? state.checkedSnapshot : undefined;
+}
+
+restoreFeedback(currentState);
 
 function restoreInteractionState(
   state: ProgressState["lessons"][string] | undefined,
@@ -182,6 +207,7 @@ function persist(): void {
     lastValidSource,
     hintLevel,
     checked: feedbackKind !== "neutral",
+    checkedSnapshot: feedbackKind !== "neutral" ? checkedSnapshot : undefined,
     feedback,
     feedbackKind,
     interacted,
@@ -229,8 +255,7 @@ function setLesson(id: number): void {
       : (currentState?.interacted ?? false);
   capstoneGoal = progress.capstone.goal;
   restoreInteractionState(currentState);
-  feedback = currentState?.feedback ?? defaultFeedback;
-  feedbackKind = currentState?.feedbackKind ?? "neutral";
+  restoreFeedback(currentState);
   undoStack = [];
   history.replaceState(null, "", `#lesson-${id}`);
   persist();
@@ -249,6 +274,7 @@ function markComplete(message: string): void {
 function recordCheck(message: string, kind: "success" | "error"): void {
   feedback = message;
   feedbackKind = kind;
+  checkedSnapshot = checkSnapshot();
   persist();
   render();
 }
@@ -808,7 +834,7 @@ function editorModule(lesson: Lesson): string {
   const error = parsed.ok
     ? ""
     : `<p class="source-error" id="source-error"><strong>Line ${parsed.error?.line}:</strong> ${escapeHtml(parsed.error?.message)}.${lastValidSource === undefined ? "" : " <button data-restore>Restore last valid</button>"}</p>`;
-  return `<div class="lesson-grid"><section class="work-tray" aria-labelledby="work-title"><i class="registration-mark top" aria-hidden="true"></i><i class="registration-mark bottom" aria-hidden="true"></i><span class="eyebrow">Specimen</span><h2 id="work-title">${escapeHtml(moduleTitle(lesson.kind))}</h2>${extra}<div class="code-bench"><label for="toml-source">TOML source</label><textarea id="toml-source" spellcheck="false" aria-describedby="${parsed.ok ? "source-help" : "source-error"}">${escapeHtml(source)}</textarea><small id="source-help">Tab stays in the editor. Parsed after a short pause.</small></div>${error}</section>${parseMirror(parsed)}</div>`;
+  return `<div class="lesson-grid"><section class="work-tray" aria-labelledby="work-title"><i class="registration-mark top" aria-hidden="true"></i><i class="registration-mark bottom" aria-hidden="true"></i><span class="eyebrow">Specimen</span><h2 id="work-title">${escapeHtml(moduleTitle(lesson.kind))}</h2>${extra}<div class="code-bench"><label for="toml-source">TOML source</label><textarea id="toml-source" spellcheck="false" aria-describedby="${parsed.ok ? "source-help" : "source-error"}">${escapeHtml(source)}</textarea><small id="source-help">Tab moves to the next control. The mirror updates as you type.</small></div>${error}</section>${parseMirror(parsed)}</div>`;
 }
 
 function moduleTitle(kind: Lesson["kind"]): string {
@@ -887,6 +913,36 @@ function hintsFor(lesson: Lesson): string[] {
   return common[lesson.id] ?? [];
 }
 
+function lessonFeedback(lesson: Lesson): {
+  message: string;
+  kind: typeof feedbackKind;
+} {
+  if (!parsed.ok && !["terminal", "capstone"].includes(lesson.kind))
+    return {
+      message: parsed.stale
+        ? "Source is invalid. The mirror shows the last valid structure. Fix the error or restore the last valid source."
+        : "Source is invalid. No valid structure is available yet. Fix the first error, then check your work.",
+      kind: "error",
+    };
+  if (feedbackKind === "neutral") {
+    if (progress.completed.includes(current))
+      return {
+        message:
+          "Completed previously. Check the current draft to verify it again.",
+        kind: "neutral",
+      };
+    if (lesson.kind === "capstone")
+      return {
+        message:
+          "Build the selected goal’s required values, then run all five tests.",
+        kind: "neutral",
+      };
+    if (feedback === "In progress. Make one structural change.")
+      return { message: defaultFeedback, kind: "neutral" };
+  }
+  return { message: feedback, kind: feedbackKind };
+}
+
 function render(): void {
   document
     .querySelector<HTMLAnchorElement>(".skip-link")
@@ -894,6 +950,12 @@ function render(): void {
   if (renderPage()) return;
   const lesson = lessons[current - 1]!;
   const complete = progress.completed.includes(current);
+  const currentFeedback = lessonFeedback(lesson);
+  const completionLabel = complete
+    ? currentFeedback.kind === "success"
+      ? "✓ Complete"
+      : "✓ Completed previously"
+    : "In progress";
   const hint = hintsFor(lesson)[hintLevel - 1];
   const module =
     lesson.kind === "terminal"
@@ -904,8 +966,8 @@ function render(): void {
   app.innerHTML = `${siteHeader()}
     ${systemBanners()}
     <div class="app-shell"><aside class="journey" aria-label="Journey"><div class="journey-heading"><span class="eyebrow">Journey</span><strong>${progress.completed.length} of 11 complete</strong></div><ol>${journeyMarkup()}</ol></aside>
-    <main id="lesson" class="lesson"><header class="lesson-header"><div><span class="objective">${escapeHtml(lesson.objective)}</span><p class="milestone">Milestone ${lesson.id} of 11</p><h1 id="lesson-title" tabindex="-1">${escapeHtml(lesson.title)}</h1></div><span class="lesson-state ${complete ? "complete" : ""}">${complete ? "✓ Complete" : "In progress"}</span></header>${taskPanel(lesson)}${module}
-    ${renderFeedbackStrip(feedback, feedbackKind)}
+    <main id="lesson" class="lesson"><header class="lesson-header"><div><span class="objective">${escapeHtml(lesson.objective)}</span><p class="milestone">Milestone ${lesson.id} of 11</p><h1 id="lesson-title" tabindex="-1">${escapeHtml(lesson.title)}</h1></div><span class="lesson-state ${complete ? "complete" : ""}">${escapeHtml(completionLabel)}</span></header>${taskPanel(lesson)}${module}
+    ${renderFeedbackStrip(currentFeedback.message, currentFeedback.kind)}
     <section class="recovery" aria-label="Recovery"><button data-undo ${undoStack.length ? "" : "disabled"}>Undo</button><button data-reset>Reset lesson</button><button data-hint>Hint ${Math.min(hintLevel + 1, hintsFor(lesson).length)}/${hintsFor(lesson).length}</button>${hint ? `<p class="hint-chip">${escapeHtml(hint)}</p>` : ""}</section>
     <footer class="lesson-footer"><button data-prev ${current === 1 ? "disabled" : ""}>← Back</button><button class="primary" data-check>${lesson.kind === "capstone" ? "Run tests" : "Check lesson"}</button><button data-next ${current === 11 || !complete ? "disabled" : ""}>Next →</button></footer></main></div>`;
   bindEvents();
@@ -916,6 +978,8 @@ function updateSource(next: string): void {
     undoStack = [...undoStack.slice(-19), source];
     source = next;
     interacted = true;
+    feedback = "Draft changed. Check your work again.";
+    feedbackKind = "neutral";
   }
   parsed = parseDocument(source, lastValid);
   if (parsed.ok) {
@@ -1052,6 +1116,8 @@ function bindEvents(): void {
         lastValid = parsed;
         lastValidSource = source;
       }
+      feedback = "Change undone. Check your work again.";
+      feedbackKind = "neutral";
       persist();
       render();
     }
@@ -1083,6 +1149,8 @@ function bindEvents(): void {
     source = lastValidSource;
     parsed = parseDocument(source);
     lastValid = parsed;
+    feedback = "Last valid source restored. Check your work again.";
+    feedbackKind = "neutral";
     persist();
     render();
   });
@@ -1195,20 +1263,16 @@ function bindEvents(): void {
     .forEach((select) =>
       select.addEventListener("change", () => {
         const path = select.dataset.dateType!;
-        source = source
-          .split("\n")
-          .map((line) =>
-            line.startsWith(`${path} =`)
-              ? `${line.replace(/\s+# type: .+$/, "")} # type: ${select.value}`
-              : line,
-          )
-          .join("\n");
-        parsed = parseDocument(source, lastValid);
-        if (parsed.ok) {
-          lastValid = parsed;
-          lastValidSource = source;
-        }
-        interacted = true;
+        updateSource(
+          source
+            .split("\n")
+            .map((line) =>
+              line.startsWith(`${path} =`)
+                ? `${line.replace(/\s+# type: .+$/, "")} # type: ${select.value}`
+                : line,
+            )
+            .join("\n"),
+        );
         persist();
         render();
       }),
@@ -1249,6 +1313,8 @@ function bindEvents(): void {
       lastValid = parsed;
       lastValidSource = parsed.ok ? source : undefined;
       capstoneResults = runCapstoneTests(source, capstoneGoal);
+      feedback = defaultFeedback;
+      feedbackKind = "neutral";
       persist();
       render();
     });
@@ -1305,6 +1371,13 @@ function bindEvents(): void {
     parsed = restartedParse.parsed;
     lastValid = restartedParse.lastValid;
     lastValidSource = restartedParse.lastValidSource;
+    restoreInteractionState(undefined);
+    hintLevel = 0;
+    interacted = false;
+    undoStack = [];
+    feedback = "Lesson restarted. Check your work again.";
+    feedbackKind = "neutral";
+    checkedSnapshot = undefined;
     staleSession = false;
     persist();
     render();
