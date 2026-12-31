@@ -32,3 +32,15 @@ npm run test:e2e
 ## Learning contract
 
 The 11 milestones and design tokens are specified in `DESIGN.md` and `OPEN_DESIGN_BRIEF.md`. Learner copy stays short; external reference links point to the official TOML 1.1 specification.
+
+## Releases
+
+Publish a GitHub release with generated release notes:
+
+```sh
+gh release create <tag> --generate-notes
+```
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=Havesomecode/havesome-toml)](https://github.com/Havesomecode/havesome-toml/graphs/contributors)
