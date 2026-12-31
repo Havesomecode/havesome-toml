@@ -78,6 +78,8 @@ enabled = true
 
 [server.tls]
 required = false`;
+const validatorPreviewLimit = 80;
+let validatorExpanded = false;
 let validatorSource = "";
 let validatorParsed = parseDocument(validatorSource);
 let validatorAnnouncement = "";
@@ -469,7 +471,9 @@ function validatorStatusMarkup(): string {
 function validatorMirrorMarkup(): string {
   const empty = !validatorSource.trim();
   const rows = validatorParsed.ok && !empty ? validatorParsed.rows : [];
-  const visibleRows = rows.slice(0, 80);
+  const visibleRows = validatorExpanded
+    ? rows
+    : rows.slice(0, validatorPreviewLimit);
   const content = visibleRows.length
     ? visibleRows
         .map(
@@ -480,7 +484,7 @@ function validatorMirrorMarkup(): string {
     : `<li class="validator-mirror-empty">${empty ? "Parsed fields appear here." : "Fix the first error to inspect the structure."}</li>`;
   const remainder =
     rows.length > visibleRows.length
-      ? `<p class="validator-mirror-remainder">${rows.length - visibleRows.length} more entries omitted.</p>`
+      ? `<button type="button" class="validator-mirror-remainder" data-validator-expand>Show all ${rows.length} entries</button>`
       : "";
   const fieldCount = empty || !validatorParsed.ok ? 0 : validatorFieldCount();
   return `<section class="validator-mirror tool-pane" aria-label="Compact parse mirror">
@@ -523,6 +527,20 @@ function validatorMarkup(): string {
 
 function bindValidatorEvents(): void {
   document
+    .querySelector("[data-validator-expand]")
+    ?.addEventListener("click", () => {
+      validatorExpanded = true;
+      render();
+      const firstNewRow = document.querySelectorAll<HTMLLIElement>(
+        ".validator-mirror li",
+      )[validatorPreviewLimit];
+      if (firstNewRow) {
+        firstNewRow.tabIndex = -1;
+        firstNewRow.focus();
+        firstNewRow.scrollIntoView({ block: "nearest" });
+      }
+    });
+  document
     .querySelector<HTMLTextAreaElement>("#validator-input")
     ?.addEventListener("input", (event) => {
       const editor = event.target as HTMLTextAreaElement;
@@ -532,6 +550,7 @@ function bindValidatorEvents(): void {
         direction: editor.selectionDirection,
       };
       validatorSource = editor.value;
+      if (!validatorSource.trim()) validatorExpanded = false;
       validatorParsed = parseDocument(validatorSource);
       validatorAnnouncement = "";
       validatorAnnouncementKind = undefined;
@@ -555,6 +574,7 @@ function bindValidatorEvents(): void {
     ?.addEventListener("change", async (event) => {
       const file = (event.currentTarget as HTMLInputElement).files?.[0];
       if (!file) return;
+      validatorExpanded = false;
       validatorSource = await file.text();
       validatorParsed = parseDocument(validatorSource);
       validatorAnnouncement = `${file.name} opened`;
@@ -565,6 +585,7 @@ function bindValidatorEvents(): void {
   document
     .querySelector("[data-validator-sample]")
     ?.addEventListener("click", () => {
+      validatorExpanded = false;
       validatorSource = validatorSample;
       validatorParsed = parseDocument(validatorSource);
       validatorAnnouncement = "Sample loaded";
@@ -575,6 +596,7 @@ function bindValidatorEvents(): void {
   document
     .querySelector("[data-validator-clear]")
     ?.addEventListener("click", () => {
+      validatorExpanded = false;
       validatorSource = "";
       validatorParsed = parseDocument(validatorSource);
       validatorAnnouncement = "";

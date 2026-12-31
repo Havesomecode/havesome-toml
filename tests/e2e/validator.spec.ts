@@ -326,3 +326,37 @@ test("renders Edit Observe Check as readable guidance rather than disabled contr
     await expect(card.locator("small")).toHaveCSS("font-size", "13px");
   }
 });
+
+test("shows all parsed entries by keyboard and resets for new documents", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const editor = page.getByLabel("TOML input");
+  const rows = page
+    .getByRole("region", { name: "Compact parse mirror" })
+    .getByRole("listitem");
+  const more = page.getByRole("button", { name: "Show all 82 entries" });
+  const source = Array.from({ length: 82 }, (_, i) => `key${i} = ${i}`).join(
+    "\n",
+  );
+
+  await editor.fill(source);
+  await expect(rows).toHaveCount(80);
+  await more.press("Enter");
+  await expect(rows).toHaveCount(82);
+  await expect(rows.nth(80)).toBeFocused();
+  await expect(rows.last()).toContainText("key81");
+  await expect(more).toHaveCount(0);
+
+  await page.locator("#validator-file").setInputFiles({
+    name: "another.toml",
+    mimeType: "text/plain",
+    buffer: Buffer.from(source),
+  });
+  await expect(rows).toHaveCount(80);
+  await more.click();
+  await expect(rows).toHaveCount(82);
+  await page.getByRole("button", { name: "Clear TOML" }).click();
+  await editor.fill(source);
+  await expect(rows).toHaveCount(80);
+});
