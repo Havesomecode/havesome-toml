@@ -55,6 +55,15 @@ function displayKey(key: string): string {
   return /^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key);
 }
 
+function isTable(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    !(value instanceof TomlDate)
+  );
+}
+
 function flatten(
   table: Record<string, unknown>,
   inlineTables: ReadonlySet<string>,
@@ -70,21 +79,16 @@ function flatten(
       type: valueType(value, pathSegments, inlineTables),
       value: toDisplaySafeData(value),
     };
-    if (
-      value !== null &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      !(value instanceof TomlDate)
-    ) {
-      return [
-        row,
-        ...flatten(
-          value as Record<string, unknown>,
-          inlineTables,
-          path,
-          pathSegments,
-        ),
-      ];
+    if (Array.isArray(value)) {
+      const fields = value.flatMap((entry, index) =>
+        isTable(entry)
+          ? flatten(entry, inlineTables, `${path}[${index}]`, pathSegments)
+          : [],
+      );
+      return [row, ...fields];
+    }
+    if (isTable(value)) {
+      return [row, ...flatten(value, inlineTables, path, pathSegments)];
     }
     return [row];
   });
