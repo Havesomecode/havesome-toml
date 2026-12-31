@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
@@ -173,10 +174,40 @@ test("uses icon actions and copies converter output", async ({ page }) => {
     expect((await action.innerText()).trim()).toBe("");
   }
   await page.getByLabel("TOML input").fill('title = "Copied"');
+  const indent = page.getByRole("combobox", { name: "JSON indentation" });
+  await indent.selectOption({ label: "4 spaces" });
+  const expected = '{\n    "title": "Copied"\n}\n';
+  await expect(page.getByLabel("JSON output")).toHaveValue(expected);
   await page.getByRole("button", { name: "Copy output" }).click();
-  expect(JSON.parse(await page.evaluate(() => window.__copiedText))).toEqual({
-    title: "Copied",
-  });
+  expect(await page.evaluate(() => window.__copiedText)).toBe(expected);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download output" }).click();
+  const file = await download;
+  expect(await readFile(await file.path(), "utf8")).toBe(expected);
+});
+
+test("uses the selected indentation for JSON output and Format input", async ({
+  page,
+}) => {
+  await page.goto("/toml-to-json/");
+  const indent = page.getByRole("combobox", { name: "JSON indentation" });
+  const output = page.getByLabel("JSON output");
+  await page.getByLabel("TOML input").fill("[server]\nport = 80");
+  await expect(output).toHaveValue(
+    '{\n  "server": {\n    "port": 80\n  }\n}\n',
+  );
+  await indent.selectOption({ label: "Tab" });
+  const tabbed = '{\n\t"server": {\n\t\t"port": 80\n\t}\n}\n';
+  await expect(output).toHaveValue(tabbed);
+  await indent.selectOption({ label: "Minified" });
+  const compact = '{"server":{"port":80}}';
+  await expect(output).toHaveValue(compact);
+  await page.getByRole("button", { name: "Use JSON as input" }).click();
+  const input = page.getByLabel("JSON input");
+  await indent.selectOption({ label: "Tab" });
+  await expect(input).toHaveValue(compact);
+  await page.getByRole("button", { name: "Format input" }).click();
+  await expect(input).toHaveValue(tabbed);
 });
 
 test("keeps the converter accessible and its actions practical", async ({
