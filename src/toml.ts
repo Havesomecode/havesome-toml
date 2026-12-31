@@ -45,9 +45,9 @@ function valueType(
     );
     return inline ? "inline table" : "table";
   }
+  // With integersAsBigInt enabled, only TOML floats are parsed as numbers.
   if (typeof value === "bigint") return "integer";
-  if (typeof value === "number")
-    return Number.isInteger(value) ? "integer" : "float";
+  if (typeof value === "number") return "float";
   return typeof value;
 }
 
