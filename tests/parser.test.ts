@@ -11,6 +11,41 @@ import invalidBrowserTextManifest from "./fixtures/toml-test-1.1-invalid-browser
 import validBrowserTextManifest from "./fixtures/toml-test-1.1-valid-browser-text.json";
 
 describe("parseDocument", () => {
+  it("lists fields of array tables with indexed paths and original types", () => {
+    const result = parseDocument(`[[products]]
+name = "Hammer"
+sku = 1
+[[products.variants]]
+"unit.price" = 3.0
+[[products]]
+name = "Nail"`);
+
+    expect(result.ok).toBe(true);
+    expect(result.rows).toEqual([
+      { path: "products", type: "array", value: result.data.products },
+      { path: "products[0].name", type: "string", value: "Hammer" },
+      { path: "products[0].sku", type: "integer", value: 1 },
+      {
+        path: "products[0].variants",
+        type: "array",
+        value: [{ "unit.price": 3 }],
+      },
+      { path: 'products[0].variants[0]."unit.price"', type: "float", value: 3 },
+      { path: "products[1].name", type: "string", value: "Nail" },
+    ]);
+  });
+
+  it("keeps scalar arrays compact and preserves indices in mixed arrays", () => {
+    const result = parseDocument(`ports = [8000, 8001]
+items = [1979-05-27, "text", { active = true }]`);
+
+    expect(result.rows.map((row) => row.path)).toEqual([
+      "ports",
+      "items",
+      "items[2].active",
+    ]);
+  });
+
   it("parses TOML 1.1 multiline inline tables and identifies value types", () => {
     const result = parseDocument(`title = "Lab"
 contact = {
