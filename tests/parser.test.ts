@@ -54,6 +54,22 @@ when = 2025-12-18T10:30:00Z`);
     expect(invalidValue.error?.message).toBe("invalid calendar date");
   });
 
+  it.each([
+    ["1", "integer", 1],
+    ["1.0", "float", 1],
+    ["1e3", "float", 1000],
+    ["-0.0", "float", -0],
+    ["1.5", "float", 1.5],
+    ["inf", "float", Infinity],
+    ["nan", "float", NaN],
+  ])("classifies %s as %s", (literal, type, value) => {
+    const result = parseDocument(`n = ${literal}`);
+
+    expect(result.ok).toBe(true);
+    expect(result.rows).toEqual([{ path: "n", type, value }]);
+    expect(result.data).toEqual({ n: value });
+  });
+
   it("keeps safe integers numeric and exposes larger signed 64-bit integers as decimal strings", () => {
     const result = parseDocument(
       "safe = 9007199254740991\nmax = 9223372036854775807\nmin = -9223372036854775808",
