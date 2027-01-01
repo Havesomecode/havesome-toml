@@ -3,6 +3,7 @@ import "@fontsource/atkinson-hyperlegible/400.css";
 import "@fontsource/atkinson-hyperlegible/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import { parse, stringify, TomlDate } from "smol-toml";
+import { bindFileInput } from "./file-drop.ts";
 import { getTomlSourceFormatter } from "./formatter.ts";
 import { icon, type IconName } from "./icons.ts";
 import "./styles.css";
@@ -400,17 +401,17 @@ function bindEvents(): void {
     ?.addEventListener("click", () =>
       document.querySelector<HTMLInputElement>("#converter-file")?.click(),
     );
-  document
-    .querySelector<HTMLInputElement>("#converter-file")
-    ?.addEventListener("change", async (event) => {
-      const file = (event.currentTarget as HTMLInputElement).files?.[0];
-      if (!file) return;
+  bindFileInput(
+    document.querySelector<HTMLInputElement>("#converter-file")!,
+    document.querySelector<HTMLTextAreaElement>("#converter-input")!,
+    async (file) => {
       source = await file.text();
       announcement = `${file.name} opened`;
       announcementKind = "success";
       render();
       focusInput();
-    });
+    },
+  );
   document
     .querySelector("[data-converter-sample]")
     ?.addEventListener("click", () => {

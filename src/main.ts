@@ -23,6 +23,7 @@ import {
   type ManipulationProgress,
   type ProgressState,
 } from "./progress.ts";
+import { bindFileInput } from "./file-drop.ts";
 import { getTomlSourceFormatter } from "./formatter.ts";
 import { icon, type IconName } from "./icons.ts";
 import { formatDocument, parseDocument, type ParseResult } from "./toml.ts";
@@ -569,11 +570,10 @@ function bindValidatorEvents(): void {
     ?.addEventListener("click", () =>
       document.querySelector<HTMLInputElement>("#validator-file")?.click(),
     );
-  document
-    .querySelector<HTMLInputElement>("#validator-file")
-    ?.addEventListener("change", async (event) => {
-      const file = (event.currentTarget as HTMLInputElement).files?.[0];
-      if (!file) return;
+  bindFileInput(
+    document.querySelector<HTMLInputElement>("#validator-file")!,
+    document.querySelector<HTMLTextAreaElement>("#validator-input")!,
+    async (file) => {
       validatorExpanded = false;
       validatorSource = await file.text();
       validatorParsed = parseDocument(validatorSource);
@@ -581,7 +581,8 @@ function bindValidatorEvents(): void {
       validatorAnnouncementKind = "success";
       render();
       document.querySelector<HTMLTextAreaElement>("#validator-input")?.focus();
-    });
+    },
+  );
   document
     .querySelector("[data-validator-sample]")
     ?.addEventListener("click", () => {
