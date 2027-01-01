@@ -13,9 +13,21 @@ Examples:
 
 ## Lint and hooks
 
-Pull requests check the title, every commit message, and code. Install dependencies with `npm ci`, then run `npm run lint` and `uvx ruff@0.17.8 check .` locally (install [uv](https://docs.astral.sh/uv/) for `uvx`). To check a commit message, run `npx --yes --package @commitlint/cli@21.3.0 --package @commitlint/config-conventional@21.3.0 commitlint --edit <message-file>`.
+Pull requests check the title, every commit message, and code; pushes to `main` run the code, workflow, and commit checks too. Install dependencies with `npm ci` and [uv](https://docs.astral.sh/uv/), then run:
 
-Optionally install [Lefthook](https://lefthook.dev/installation/) 2.3.3 and run `lefthook install` once. The hooks check commit messages and staged code on commit, and run both linters before push.
+```sh
+npm run lint
+npm run format:check
+npm run test:design
+npx --no-install tsc --noEmit
+uvx ruff@0.17.8 check .
+uvx ruff@0.17.8 format --check .
+uvx --from actionlint-py==1.7.12.25 actionlint
+```
+
+To check a commit message, run `npx --yes --package @commitlint/cli@21.3.0 --package @commitlint/config-conventional@21.3.0 commitlint --edit <message-file>`.
+
+Optionally install [Lefthook](https://lefthook.dev/installation/) 2.3.3 and run `lefthook install` once. The hooks format and check staged code, check commit messages, and run the checks above before push.
 
 ## Releases
 
