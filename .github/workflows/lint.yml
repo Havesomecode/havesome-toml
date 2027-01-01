@@ -2,6 +2,8 @@ name: Lint
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -20,9 +22,16 @@ jobs:
           node-version: 24
       - name: Check commit messages
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: npx --yes --package @commitlint/cli@21.3.0 --package @commitlint/config-conventional@21.3.0 commitlint --from "$BASE" --to "$HEAD" --verbose
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$BASE" =~ ^0+$ ]]; then
+            while IFS= read -r commit; do
+              git log -1 --format=%B "$commit" | npx --yes --package @commitlint/cli@21.3.0 --package @commitlint/config-conventional@21.3.0 commitlint --verbose
+            done < <(git rev-list --reverse "$HEAD")
+          else
+            npx --yes --package @commitlint/cli@21.3.0 --package @commitlint/config-conventional@21.3.0 commitlint --from "$BASE" --to "$HEAD" --verbose
+          fi
   code:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -32,6 +41,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uvx ruff@0.17.8 check .
+      - run: uvx ruff@0.17.8 format --check .
   workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5
