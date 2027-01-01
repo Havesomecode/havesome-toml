@@ -2493,3 +2493,9 @@ form label,
     transform: rotate(90deg);
   }
 }
+
+textarea.file-drag-over {
+  outline: 3px dashed var(--forest);
+  outline-offset: -4px;
+  background: var(--forest-soft);
+}
