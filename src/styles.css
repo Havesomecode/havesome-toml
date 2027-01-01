@@ -2421,6 +2421,22 @@ form label,
   flex-direction: column;
   min-width: 0;
 }
+.converter-pane .pane-toolbar {
+  flex-wrap: wrap;
+}
+#json-indent {
+  margin-inline-start: auto;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--forest-dark);
+  background-color: var(--paper-0);
+}
+@media (pointer: coarse) {
+  #json-indent {
+    min-height: 48px;
+  }
+}
 .converter-pane textarea {
   flex: 1;
   width: 100%;

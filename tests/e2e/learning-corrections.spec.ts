@@ -345,9 +345,9 @@ async function seedSavedProgress(
 }
 
 async function expectHistoricalDraft(page: Page) {
-  await expect(page.getByLabel("TOML source")).toHaveValue(
-    baselineStaleSuccess.lessons["1"].source,
-  );
+  await expect(
+    page.getByRole("textbox", { name: "TOML source", exact: true }),
+  ).toHaveValue(baselineStaleSuccess.lessons["1"].source);
   await expect(page.locator(".lesson-state")).toHaveText(
     "✓ Completed previously",
   );
@@ -365,6 +365,8 @@ for (const route of ["#lesson-1", "#learn", "#lesson-2"]) {
   test(`baseline-generated stale success is invalidated on restore and entry from ${route}`, async ({
     page,
   }) => {
+    // Focusing the new lesson heading can scroll the footer during a click.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await seedSavedProgress(page, baselineStaleSuccess, route);
     if (route !== "#lesson-1")
       await page.evaluate(() => {
@@ -374,7 +376,9 @@ for (const route of ["#lesson-1", "#learn", "#lesson-2"]) {
     await page.reload();
     await expectHistoricalDraft(page);
     await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page).toHaveURL(/#lesson-2$/);
     await page.getByRole("button", { name: "← Back" }).click();
+    await expect(page).toHaveURL(/#lesson-1$/);
     await expectHistoricalDraft(page);
     await page.getByRole("button", { name: "Check lesson" }).click();
     await expect(page.locator(".feedback-strip")).toContainText(

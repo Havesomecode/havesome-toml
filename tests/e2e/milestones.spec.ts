@@ -39,6 +39,8 @@ test.beforeEach(async ({ page }) => {
 test("renders every contracted milestone", async ({ page }) => {
   for (let index = 0; index < milestones.length; index += 1) {
     await page.goto(`/#lesson-${index + 1}`);
+    // A hash-only navigation can finish before the new lesson renders.
+    await expect(page.locator("#lesson-title")).toHaveText(milestones[index]!);
     const snapshot = await page.locator("#lesson").evaluate((lesson) => {
       const taskPanel = lesson.querySelector(".task-panel");
       const workArea = lesson.querySelector(".lesson-grid");
@@ -77,6 +79,8 @@ test("renders every contracted milestone", async ({ page }) => {
 });
 
 test("groups table fields with mouse-free move controls", async ({ page }) => {
+  // Moving a field focuses its tile. Keep the check button still while scrolling.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#lesson-3");
   await page.getByLabel("Move name").selectOption("package");
   await page.getByLabel("Move version").selectOption("package");
@@ -176,6 +180,7 @@ test("builds a dotted path with explicit connect controls", async ({
 test("validates dates, schema, string repair, and debug repair", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#lesson-6");
   await expect(
     page.getByRole("heading", { name: "Dates and times" }),

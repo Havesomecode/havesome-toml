@@ -19,6 +19,8 @@ interface Conversion {
 }
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
+const jsonIndents = { "2 spaces": 2, "4 spaces": 4, Tab: "\t", Minified: 0 };
+let jsonIndent: keyof typeof jsonIndents = "2 spaces";
 let direction: Direction = "toml-json";
 let source = "";
 let announcement = "";
@@ -173,6 +175,12 @@ function unsupportedJsonValue(
   return undefined;
 }
 
+function formatJson(value: unknown): string {
+  const space = jsonIndents[jsonIndent];
+  const text = JSON.stringify(value, null, space);
+  return space === 0 ? text : `${text}\n`;
+}
+
 function conversion(): Conversion {
   if (!source.trim()) {
     return {
@@ -208,7 +216,7 @@ function conversion(): Conversion {
       };
     }
     return {
-      output: `${JSON.stringify(mapped.value, null, 2)}\n`,
+      output: formatJson(mapped.value),
       title: "JSON ready",
       detail: "Valid TOML 1.1 · dates and times become JSON strings",
       kind: "success",
@@ -291,11 +299,21 @@ function render(): void {
     canUseInput && result.kind === "success" && !formatterLoading;
   const switchLabel =
     direction === "toml-json" ? "Use JSON as input" : "Use TOML as input";
+  const indentControl = `<select id="json-indent" aria-label="JSON indentation" title="JSON indentation">
+    ${Object.keys(jsonIndents)
+      .map(
+        (label) =>
+          `<option${label === jsonIndent ? " selected" : ""}>${label}</option>`,
+      )
+      .join("")}
+  </select>`;
   app.innerHTML = `${headerMarkup()}<main id="main-content" class="converter-page quick-tool" aria-label="TOML and JSON converter">
     <header class="tool-heading"><div><span class="tool-kicker">Bidirectional · private browser tool</span><h1>TOML ↔ JSON converter</h1></div><div class="tool-heading-meta"><p class="privacy-note"><span aria-hidden="true">●</span><strong>Runs entirely in your browser.</strong></p><a href="../">TOML validator</a></div></header>
     <section class="converter-workbench tool-workbench" aria-label="Convert TOML and JSON">
       <section class="converter-pane tool-pane">
-        <header class="pane-toolbar"><div class="pane-title"><strong>${inputType} input</strong><span>Live conversion</span></div><div class="icon-toolbar" role="toolbar" aria-label="Input actions">
+        <header class="pane-toolbar"><div class="pane-title"><strong>${inputType} input</strong><span>Live conversion</span></div>
+        ${inputType === "JSON" ? indentControl : ""}
+        <div class="icon-toolbar" role="toolbar" aria-label="Input actions">
           ${iconAction("upload", "Open input file", "data-converter-open")}
           ${iconAction("sample", "Load sample", "data-converter-sample")}
           ${iconAction("format", "Format input", `data-converter-format ${formatterLoading ? 'aria-busy="true"' : ""}`, !canFormat)}
@@ -310,7 +328,9 @@ function render(): void {
       </section>
       <div class="converter-switch">${iconAction("swap", switchLabel, "data-converter-switch")}</div>
       <section class="converter-pane tool-pane">
-        <header class="pane-toolbar"><div class="pane-title"><strong>${outputType} output</strong><span>${result.kind === "success" ? "Ready" : "Waiting"}</span></div><div class="icon-toolbar" role="toolbar" aria-label="Output actions">
+        <header class="pane-toolbar"><div class="pane-title"><strong>${outputType} output</strong><span>${result.kind === "success" ? "Ready" : "Waiting"}</span></div>
+        ${outputType === "JSON" ? indentControl : ""}
+        <div class="icon-toolbar" role="toolbar" aria-label="Output actions">
           ${iconAction("copy", "Copy output", "data-converter-copy-output", !result.output)}
           ${iconAction("download", "Download output", "data-converter-download", !result.output)}
         </div></header>
@@ -352,6 +372,14 @@ async function copyText(
 }
 
 function bindEvents(): void {
+  const indent = document.querySelector<HTMLSelectElement>("#json-indent");
+  indent?.addEventListener("change", () => {
+    jsonIndent = indent.value as keyof typeof jsonIndents;
+    announcement = "";
+    announcementKind = undefined;
+    render();
+    document.getElementById("json-indent")?.focus();
+  });
   document
     .querySelector<HTMLTextAreaElement>("#converter-input")
     ?.addEventListener("input", (event) => {
@@ -422,7 +450,7 @@ function bindEvents(): void {
     .querySelector("[data-converter-format]")
     ?.addEventListener("click", async () => {
       if (direction === "json-toml") {
-        source = `${JSON.stringify(JSON.parse(source), null, 2)}\n`;
+        source = formatJson(JSON.parse(source));
         announcement = "Formatted JSON";
         announcementKind = "success";
         render();
